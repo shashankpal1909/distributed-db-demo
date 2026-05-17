@@ -1,0 +1,49 @@
+version: '3.8'
+
+services:
+  primary-db:
+    image: postgres:16
+    container_name: primary_db
+    environment:
+      POSTGRES_USER: myuser
+      POSTGRES_PASSWORD: mysecretpassword
+      POSTGRES_DB: mydatabase
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "55432:5432"
+    volumes:
+      - pgdata-primary:/var/lib/postgresql/data
+      - ./docker/postgres/init-primary.sql:/docker-entrypoint-initdb.d/init-primary.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U myuser -d mydatabase -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  replica-db:
+    image: postgres:16
+    container_name: replica_db
+    depends_on:
+      primary-db:
+        condition: service_healthy
+    environment:
+      POSTGRES_USER: myuser
+      POSTGRES_PASSWORD: mysecretpassword
+      POSTGRES_DB: mydatabase
+      REPLICATOR_USER: replicator
+      REPLICATOR_PASSWORD: replpassword
+    ports:
+      - "55433:5432"
+    volumes:
+      - pgdata-replica:/var/lib/postgresql/data
+      - ./docker/postgres/setup-replica.sh:/usr/local/bin/setup-replica.sh:ro
+    command: ["bash", "-c", "/usr/local/bin/setup-replica.sh && docker-entrypoint.sh postgres"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U myuser -d mydatabase -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata-primary:
+  pgdata-replica:
